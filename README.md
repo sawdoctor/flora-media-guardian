@@ -1,0 +1,114 @@
+# Flora Media Guardian · 0.1.0-beta.2
+
+Flora Media Guardian is a read-only dashboard for InfiniDysk. It brings degraded files, files needing attention and repeated health failures into one review queue. Optional Sonarr and Radarr lookups can help confirm which files are still in your library.
+
+**Public testing beta · Linux · Python 3.11 or newer**
+Start with the offline demo. It needs no API keys, media mounts, Docker or additional Python packages. Live monitoring is optional. Guardian stores its own observations locally and makes no changes to media or upstream services.
+
+## Try it locally
+
+Choose **Code → Download ZIP** on GitHub, extract it and open a terminal in the folder containing `run.py`. Run as your normal user.
+
+```sh
+python3 -I -B run.py
+```
+
+Open [the dashboard](http://127.0.0.1:8766/dashboard) on the same computer. Use the username **guardian** and the temporary password printed in the terminal. The demo reads no configuration and contacts no services. It creates a temporary database with four fictional problem files. Try searching for **Orchard**, opening the evidence and switching to light mode. Press Ctrl+C to stop. If port 8766 is busy, set GUARDIAN_PORT=18766 before the command and use the printed address.
+
+## What to try
+
+1. Check that the demo lists four files. Select **Needs action** to narrow the list to two.
+2. Search for **Orchard**. Open the file details and check history for the single result.
+3. Clear the search and try the light and dark themes. On a phone-sized window, check that you can read the queue without scrolling sideways.
+
+The demo shows fictional observations. A health status alone cannot confirm playback. An unknown alternative count does not mean a file is rare.
+
+## Run tests
+
+```sh
+python3 -B -m unittest discover -s tests -v
+```
+
+Tests use generated files, temporary SQLite databases, simulated responses and loopback HTTP. They do not need library credentials.
+
+## Optional saved configuration
+
+Use a fresh folder and run setup once. It refuses to overwrite an existing setup.
+
+```sh
+python3 -I -B setup_monitor.py
+cat private/password
+python3 -I -B run.py --configured
+```
+
+The username remains **guardian**. Keep the password private. This starts in demo mode. Stop the process before changing settings. The dashboard uses HTTP Basic authentication on IPv4 loopback. Keep the port local. To view a remote test instance use SSH forwarding, for example `ssh -N -L 18766:127.0.0.1:8766 user@server`, then open http://127.0.0.1:18766/dashboard on the client. Never expose the dashboard directly to the Internet.
+
+## Optional Linux Docker Compose preview
+
+The Docker configuration is experimental. After setup, use either Compose or the configured Python process, one at a time.
+
+```sh
+docker compose config --quiet
+docker compose up --build
+```
+
+Stop with Ctrl+C and run `docker compose down`. The Compose service uses host networking on Linux and binds only to loopback. The app runs as the setup user. Its root and configuration mounts are read-only. Only ./data is mounted for writing. The initial setup has no media mounts. The port in .env controls Compose. Native Python reads GUARDIAN_PORT from the shell.
+
+## Optional live metadata
+
+Use a disposable test instance. Do not start a second collector on an existing installation. To enable monitoring replace the contents of private/settings.json with a configuration like this one. Supply your own local origin and API key. Keep private files owned by your user with permissions 0600. Origins must use HTTP or HTTPS and a numeric loopback or private IPv4 address with an explicit port. Prefer HTTPS for traffic beyond loopback.
+
+```json
+{
+  "infinidysk": {"origin": "http://127.0.0.1:8080", "key": "REPLACE_WITH_TEST_KEY"},
+  "interval": 300
+}
+```
+
+This enables health and degraded inventory only. To opt in to ownership checks, add libraries as below. Omit unused entries. Supported instance labels are Radarr HD, Radarr 4K and Sonarr, once each. The optional sample flag enables a separate rotating review of up to 12 linked files each hour. It defaults to false. The optional uu object requires a Usenet Ultimate installation supporting the reputation inspection API and an existing manifest UUID as its key. It checks at most once every six hours under normal operation. Omit uu unless that endpoint is supported.
+
+```json
+{
+  "infinidysk": {"origin": "http://127.0.0.1:8080", "key": "REPLACE_WITH_TEST_KEY"},
+  "libraries": [
+    {
+      "instance": "Radarr HD",
+      "origin": "http://127.0.0.1:7878",
+      "key": "REPLACE_WITH_TEST_RADARR_KEY",
+      "root": "/films",
+      "host_root": "/library/films",
+      "mount": "/media/source"
+    }
+  ],
+  "sample": false
+}
+```
+
+- **root** is the library path as seen by Arr.
+- **host_root** is the directory of library links visible inside Guardian. For native Python use its actual local path. For Docker bind only that directory read-only using a local compose.override.yaml as below.
+- **mount** is the prefix in the symbolic link target before /.ids. The scanner expects the five sharded directories and a canonical UUID. It reads link text without opening the media. Do not mount the source or Docker socket.
+
+```yaml
+services:
+  monitor:
+    volumes:
+      - type: bind
+        source: /replace/with/test/link/directory
+        target: /library/films
+        read_only: true
+        bind:
+          create_host_path: false
+```
+
+Configured operation saves local history under data/live. Use a separate fresh setup when changing the monitored installation or library mappings. Demo state stays under data/demo. No migration from another Guardian database is supported. Monitor disk use since this beta has no retention job.
+
+## Reading the results
+
+- The metadata clients use fixed GET routes. No indexer searches, posting, downloads, repairs, copying, deletions or changes to Arr settings are enabled. Treat API keys as sensitive even if the app only reads.
+- The minimum polling interval is five minutes. For stable InfiniDysk releases from 2.4.0 onward Guardian attempts one optional needs-action page for 1–50 files after a successful core read. It validates the page before showing names. Unknown states, changed formats or a missing endpoint can reduce coverage. Future versions have only been simulated. The older 2.1 series retains its separate list reader.
+- Ownership runs at most hourly. It accepts a single matching direct link and checks the corresponding Arr file. More than 30 single-link candidates or a changing library can hold the scan. Each polling pass has a combined limit of 96 Arr GETs. Missing links do not establish that a file is unused. Monitoring status does not establish playability or availability.
+- With no library connections, ownership stays unknown. A review is advisory. Postie, PAR2 actions, physical preservation and parity scheduling are outside this build.
+
+## Reporting problems
+
+[Open an issue](https://github.com/sawdoctor/flora-media-guardian/issues/new) with the application version, upstream version, test steps and redacted counts. Never share private/, data/, .env, overrides, keys, real titles, UUIDs, database files or unredacted logs and screenshots.
