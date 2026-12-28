@@ -1,0 +1,26 @@
+name: flora-guardian-beta
+services:
+  monitor:
+    build: .
+    user: "${GUARDIAN_UID:?Run setup_monitor.py}:${GUARDIAN_GID:?Run setup_monitor.py}"
+    init: true
+    read_only: true
+    network_mode: host
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 64
+    mem_limit: 768m
+    environment:
+      GUARDIAN_PORT: "${GUARDIAN_PORT:-8766}"
+    volumes:
+      - type: bind
+        source: ./private
+        target: /app/private
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ./data
+        target: /app/data
+        bind:
+          create_host_path: false

@@ -1,0 +1,157 @@
+:root {
+  color-scheme: dark;
+  --canvas: #101715;
+  --text: #e9f1ea;
+  --surface: #192421;
+  --line: #40544c;
+  --separator: #34473f;
+  --heading: #24372f;
+  --muted: #b5c9bf;
+  --link: #95dfbd;
+  --good: #90e0b0;
+  --warn: #ffc28d;
+  --notice: #382d1a;
+  --accent: #e3ad53;
+  --focus: #ffd077;
+  --input-line: #839e91;
+  --selected: #a6e3bc;
+  --on-selected: #102c20;
+  --review-bg: #253e30;
+  --review-text: #b8e4bc;
+  --urgent-bg: #512e2b;
+  --urgent-text: #ffc8b6;
+  --high-bg: #473718;
+  --high-text: #ffdb84;
+  --hold-bg: #303747;
+  --hold-text: #d3dbff;
+  font: 16px/1.5 "Inter", "Segoe UI", sans-serif;
+  color: var(--text); background: var(--canvas);
+}
+/* The preview also works from file:// with no scripts or stored preferences. */
+:root:has(#light-mode:checked) {
+  color-scheme: light;
+  --canvas: #f5f6ef;
+  --text: #172d28;
+  --surface: #fff;
+  --line: #ccd7c8;
+  --separator: #e0e6dc;
+  --heading: #e6ede1;
+  --muted: #4a5e54;
+  --link: #126044;
+  --good: #16603d;
+  --warn: #8b4512;
+  --notice: #fff3d9;
+  --accent: #af762d;
+  --focus: #b46818;
+  --input-line: #718477;
+  --selected: #173c32;
+  --on-selected: #ffffff;
+  --review-bg: #e5efdf;
+  --review-text: #235440;
+  --urgent-bg: #fbe2d9;
+  --urgent-text: #8b2e14;
+  --high-bg: #fff0c8;
+  --high-text: #79450e;
+  --hold-bg: #ebedf4;
+  --hold-text: #434961;
+}
+.theme-control { display:inline-flex; align-items:center; gap:.45rem; color:#fcfff7;
+  cursor:pointer; padding:.32rem .65rem; border:1px solid #729788; border-radius:1rem;
+  font-size:.875rem; white-space:nowrap }
+.theme-control input { margin:0; width:1rem; height:1rem; accent-color:#b2d49a }
+.theme-control:focus-within { outline:2px solid #ffdb84; outline-offset:3px }
+* { box-sizing: border-box }
+body { margin: 0 }
+header { background: #143b30; border-bottom: 4px solid #b2d49a }
+nav, main { width: min(94%, 78rem); margin: auto }
+nav { display: flex; flex-wrap:wrap; gap:.75rem; align-items: center; justify-content: space-between; padding: 1rem 0 }
+nav a { color: #fcfff7; font-weight: 650; text-decoration: none }
+nav a:first-child { font: 1.4rem Georgia, serif }
+main { padding: 1.7rem 0 3rem }
+h1, h2 { font-family: Georgia, serif; font-weight: 500; line-height: 1.15 }
+h1 { margin: 0 0 .7rem; font-size: clamp(2.2rem, 6vw, 3.5rem) }
+h2 { margin: 2rem 0 .5rem; font-size: 1.7rem }
+p { margin: .55rem 0 1rem }
+a { color: var(--link); text-underline-offset: .18em }
+a:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px }
+.notice { padding: .6rem .9rem; border-left: 4px solid var(--accent); background: var(--notice) }
+dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; margin: 1rem 0; background: var(--line); border: 1px solid var(--line) }
+dl div { background: var(--surface); padding: .8rem 1rem }
+dt, th { font-size: .83rem; font-weight: 650 }
+dd { margin: .1rem 0 0; font-size: 2rem; font-variant-numeric: tabular-nums }
+.scroll { max-width: 100%; overflow-x: auto; border: 1px solid var(--line); background: var(--surface) }
+table { width: 100%; border-collapse: collapse; font-size: .93rem }
+th, td { padding: .65rem .85rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--separator) }
+th { background: var(--heading); white-space: nowrap }
+tr:last-child td { border: 0 }
+td strong { display: block; min-width: 9rem; overflow-wrap: anywhere }
+small { color: var(--muted) }
+td small { display: block; margin-top: .13rem }
+.good { color: var(--good) } .warn { color: var(--warn); font-weight: 650 }
+code { overflow-wrap: anywhere }
+@media (max-width: 40rem) {
+  nav, main { width: 93% }
+  main { padding-top: 1.1rem }
+  dl { grid-template-columns: repeat(2, 1fr) }
+  th, td { padding: .5rem .65rem }
+}
+@media (max-width: 40rem) {
+  .files, .files tbody, .files tr, .files td { display: block }
+  .files thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .files tr { padding: .65rem .75rem; border-bottom: 1px solid var(--line) }
+  .files td { padding: .12rem 0; border: 0 }
+  .files td:not(:first-child)::before { content: attr(data-label) " "; display: inline-block; min-width: 8rem; color: var(--muted) }
+  .files td:first-child { margin-bottom: .35rem }
+  .files td:not(:first-child) small { display: inline; margin-left: .4rem }
+}
+
+/* Unified dashboard */
+.navlinks { display:flex; gap:1rem; align-items:center; flex-wrap:wrap }
+.navlinks a:first-child { font:inherit; font-weight:650 }
+.panel { background:var(--surface); border:1px solid var(--line); border-radius:12px; padding:1rem 1.15rem; margin:1rem 0 }
+.panel h2 { margin:.1rem 0 .7rem }
+.section-title { display:flex; justify-content:space-between; align-items:baseline; gap:.7rem; flex-wrap:wrap }
+.version,.source,.eyebrow { font-size:.86rem; color:var(--muted) }
+.eyebrow { letter-spacing:.06em; text-transform:uppercase; font-weight:650 }
+.metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.65rem; margin:1rem 0 }
+.metric { background:var(--canvas); border:1px solid var(--separator); border-radius:8px; padding:.75rem; min-width:0 }
+.metric span { display:block; font-size:.85rem }
+.metric strong { display:block; font-size:clamp(1.45rem,4vw,2.4rem); line-height:1.3; font-variant-numeric:tabular-nums }
+.search { margin:1rem 0 }
+.search label { display:block; font-weight:650; margin-bottom:.3rem }
+.search div { display:flex; gap:.5rem; align-items:center }
+.search input { flex:1; min-width:0; border:1px solid var(--input-line); border-radius:6px; padding:.7rem; font:inherit; background:var(--surface); color:var(--text) }
+.search button { border:0; border-radius:6px; padding:.75rem; background:var(--selected); color:var(--on-selected); font:inherit; cursor:pointer }
+summary { cursor:pointer; font-weight:650 }
+@media(max-width:40rem) { nav { align-items:flex-start; flex-direction:column; gap:.5rem } .metrics { grid-template-columns:repeat(2,minmax(0,1fr)) } .panel { padding:.85rem } .panel .files td { overflow-wrap:anywhere } }
+
+.file-detail { margin:.3rem 0; font-size:.83rem }
+.file-detail summary { color:var(--muted); font-weight:500 }
+
+/* Saved observations only. Native radio controls work without a script. */
+.review-panel { scroll-margin-top:1rem }
+.choices { border:0; margin:0; padding:0; min-width:0 }
+.choices legend { padding:0; margin-bottom:.45rem; color:var(--muted); font-size:.86rem }
+.choices input { position:absolute; width:1px; height:1px; clip-path:inset(50%) }
+.choices label { display:inline-block; padding:.46rem .75rem; border:1px solid var(--line);
+  border-radius:1.6rem; font-size:.9rem; cursor:pointer; margin:0 .4rem .6rem 0 }
+.choices label b { margin-left:.45rem; font-variant-numeric:tabular-nums }
+.choices input:checked + label { background:var(--selected); color:var(--on-selected); border-color:var(--selected) }
+.choices input:focus-visible + label { outline:3px solid var(--focus); outline-offset:2px }
+.candidate { display:grid; grid-template-columns:1.25fr .85fr .9fr 1.35fr; gap:1.2rem;
+  padding:1rem .35rem; border-top:1px solid var(--separator); font-size:.93rem; overflow-wrap:anywhere }
+.candidate > div > span { display:block; font-size:.76rem; font-weight:650; color:var(--muted); margin-bottom:.35rem }
+.candidate .rank { display:inline-block; padding:.12rem .5rem; background:var(--review-bg); color:var(--review-text); border-radius:5px }
+.candidate.urgent .rank { background:var(--urgent-bg); color:var(--urgent-text) }
+.candidate.high .rank { background:var(--high-bg); color:var(--high-text) }
+.candidate.hold .rank { background:var(--hold-bg); color:var(--hold-text) }
+.candidate strong,.candidate small { display:block }
+.candidate summary { color:var(--link); font-size:.84rem; margin-top:.4rem }
+.candidate ul { font-size:.87rem; padding-left:1rem }
+#view-action:checked ~ article:not(.action), #view-repeated:checked ~ article:not(.repeated),
+#view-first:checked ~ article:not(.first), #view-few:checked ~ article:not(.few),
+#view-unknown:checked ~ article:not(.unknown), #view-held:checked ~ article:not(.held) { display:none }
+@media(max-width:60rem) {
+  .candidate { grid-template-columns:1fr 1fr; gap:.9rem }
+  .candidate > div:first-child,.candidate > div:last-child { grid-column:1/-1 }
+}

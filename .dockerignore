@@ -1,0 +1,6 @@
+**
+!guardian/
+!guardian/*.py
+!guardian/monitor.css
+!run.py
+!Dockerfile

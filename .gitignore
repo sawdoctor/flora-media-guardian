@@ -1,0 +1,9 @@
+.env*
+private/
+data/
+compose.override.yaml
+__pycache__/
+*.pyc
+*.sqlite*
+*.log
+*.zip
