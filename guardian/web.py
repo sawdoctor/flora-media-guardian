@@ -267,9 +267,12 @@ class MonitorHandler(BaseHTTPRequestHandler):
 
 
 
-def server(directory, port, password):
+def server(directory, port, password, *, access=None):
     if not re.fullmatch(r"[A-Za-z0-9_-]{24,100}", password):
         raise ValueError("Invalid dashboard password file")
     credentials = b"Basic " + base64.b64encode(b"guardian:" + password.encode("ascii"))
     handler = partial(MonitorHandler, directory=directory, credentials=credentials)
+    if access is not None:
+        from .lan import LocalHTTPS
+        return LocalHTTPS(access, port, handler)
     return ThreadingHTTPServer(("127.0.0.1", port), handler)

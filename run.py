@@ -27,8 +27,12 @@ def main():
             settings = None
         elif not isinstance(settings,dict):
             raise ValueError("Invalid configuration")
+        access = None
+        if os.path.lexists(base/"private"/"lan.json"):
+            from guardian.lan import listener
+            access = listener(json.loads(private_file(base/"private"/"lan.json")), base/"private")
         serve(base/"data"/("demo" if settings is None else "live"),
-              private_file(base/"private"/"password"), port, settings)
+              private_file(base/"private"/"password"), port, settings, access=access)
     else:
         sys.exit("Use no arguments for the demo or --configured after setup.")
 

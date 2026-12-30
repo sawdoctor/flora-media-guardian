@@ -15,3 +15,5 @@ __pycache__/
 backups/
 compose.override.yml
 docker-compose.override.y*ml
+*.crt
+*.p12

@@ -1,4 +1,4 @@
-"""Loopback-only service. Live collection requires an explicit configuration."""
+"""Loopback by default with optional LAN HTTPS. Live collection requires an explicit configuration."""
 from functools import partial
 import fcntl
 import os
@@ -70,7 +70,7 @@ def sources(config, directory):
     return partial(poll, directory, api, libraries, sample, uu, par2=par2), interval
 
 
-def serve(directory, password, port, settings=None):
+def serve(directory, password, port, settings=None, *, access=None):
     if os.getuid() == 0:
         raise ValueError("Use an unprivileged user")
     directory = absolute(str(directory))
@@ -80,7 +80,7 @@ def serve(directory, password, port, settings=None):
     if info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise ValueError("Use a private state directory")
     state.check_files(state.state_path(directory))
-    with web.server(directory, port, password) as http:
+    with web.server(directory, port, password, access=access) as http:
         # The application's private parent directory excludes duplicate collectors.
         fd = os.open(directory.parent if settings is not None else directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         stop = threading.Event()
@@ -103,7 +103,8 @@ def serve(directory, password, port, settings=None):
                             print("Collection paused", type(exc).__name__, flush=True)
                         stop.wait(interval)
                 threading.Thread(target=loop, daemon=True).start()
-            print(f"Guardian listening at http://127.0.0.1:{port}/dashboard", flush=True)
+            protocol = "https" if access is not None else "http"
+            print(f"Guardian listening at {protocol}://{http.server_address[0]}:{port}/dashboard", flush=True)
             http.serve_forever()
         finally:
             stop.set()

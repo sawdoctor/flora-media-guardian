@@ -43,7 +43,7 @@ cat private/password
 python3 -I -B run.py --configured
 ```
 
-The username remains **guardian**. Keep the password private. This starts in demo mode. Stop the process before changing settings. The dashboard uses HTTP Basic authentication on IPv4 loopback. Keep the port local. To view a remote test instance use SSH forwarding, for example `ssh -N -L 18766:127.0.0.1:8766 user@server`, then open http://127.0.0.1:18766/dashboard on the client. Never expose the dashboard directly to the Internet.
+The username remains **guardian**. Keep the password private. This starts in demo mode. Stop the process before changing settings. By default the dashboard uses HTTP Basic authentication on IPv4 loopback. Keep that HTTP port local. To view a remote test instance use SSH forwarding, for example `ssh -N -L 18766:127.0.0.1:8766 user@server`, then open http://127.0.0.1:18766/dashboard on the client. Never expose the dashboard directly to the Internet.
 
 ## Optional Linux Docker Compose preview
 
@@ -54,7 +54,26 @@ docker compose config --quiet
 docker compose up --build
 ```
 
-Stop with Ctrl+C and run `docker compose down`. The Compose service uses host networking on Linux and binds only to loopback. The app runs as the setup user. Its root and configuration mounts are read-only. Only ./data is mounted for writing. The initial setup has no media mounts. The port in .env controls Compose. Native Python reads GUARDIAN_PORT from the shell.
+Stop with Ctrl+C and run `docker compose down`. The Compose service uses host networking on Linux and binds to loopback by default. The app runs as the setup user. Its root and configuration mounts are read-only. Only ./data is mounted for writing. The initial setup has no media mounts. The port in .env controls Compose. Native Python reads GUARDIAN_PORT from the shell.
+
+## Optional HTTPS for a private LAN
+
+For direct browser access on a trusted home network, use configured mode. Start with fictional demo data. The temporary demo launched without arguments always stays on loopback.
+
+1. Choose one private IPv4 address assigned to the server and the client subnet containing it. Guardian accepts a network prefix from /24 through /30. Choose the narrowest matching subnet. Avoid forwarding the port or routing Internet traffic to this listener.
+2. Put a PEM certificate chain in `private/server.crt` and its matching unencrypted private key in `private/server.key`. The certificate should include the server IP as an IP subject alternative name and be trusted by your browser. Use a certificate you can verify before entering the password.
+3. Save `private/lan.json` with your own values. This example uses a fictional address.
+
+```json
+{
+  "address": "10.20.30.5",
+  "clients": "10.20.30.0/24"
+}
+```
+
+Keep all three files owned by the setup user with permissions 0600. Restart Guardian and open `https://10.20.30.5:8766/dashboard` using your server address and configured port. Use the existing Guardian login. HTTPS replaces the loopback HTTP listener for that process. The client check uses the connecting peer address, ignoring forwarding headers. Keep reverse proxies and port forwards off this route.
+
+Missing certificates or a malformed LAN configuration stop startup. Remove `private/lan.json` and restart to return to loopback. Keep certificates, keys and settings private.
 
 ## Optional live metadata
 
