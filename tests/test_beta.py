@@ -157,6 +157,122 @@ class Monitor(unittest.TestCase):
         with state.reader(self.directory) as db:
             return dashboard(db, query)
 
+    def with_par2(self, *, code=200, change=False):
+        original = self.response
+
+        def response(path):
+            if path == "/api/v1/health/par2/bucket":
+                return 200, dict(connection=dict(state="disabled"), read_problem=None,
+                                 needs_write_test=False, secret="hidden-marker")
+            if path == "/api/v1/files/" + OTHER + "/par2":
+                return code, dict(enabled=True, refresh_pending=False, coverage=None,
+                                  verification=None, repair=dict(state="failed", attempts=3,
+                                  reason="Retry limit reached: source provider read failed: hidden-marker",
+                                  verify_only=False, file_path="hidden-marker"))
+            status, data = original(path)
+            if change and path == "/api/v1/files/" + OTHER:
+                data["entry"]["size"] += 1
+            return status, data
+
+        self.response = response
+        return sources(dict(self.cfg, par2=True), self.directory)[0]
+
+    def test_links_without_extra_requests(self):
+        sources(self.cfg, self.directory)[0]()
+        page = self.page()
+        self.assertIn("Library links <b>1", page)
+        self.assertIn("No direct link <b>1", page)
+        self.assertNotIn("view-par2", page)
+        self.assertFalse(any("par2" in path for path in self.requests))
+
+    def test_par2_optional_and_hourly(self):
+        poll = self.with_par2()
+        poll()
+        page = self.page()
+        self.assertIn("PAR2 checks <b>1", page)
+        self.assertIn("Optional S3 storage disabled", page)
+        self.assertIn("No coverage reported", page)
+        self.assertIn("provider read failure", page)
+        self.assertNotIn(b"hidden-marker", state.state_path(self.directory).read_bytes())
+        self.assertNotIn("view-par2", self.page("Fictional"))
+        self.assertNotIn("view-unlinked", self.page("Example film"))
+        self.assertEqual(self.requests.count("/api/v3/movie"), 1)
+        self.assertEqual([x for x in self.requests if "par2" in x],
+                         ["/api/v1/health/par2/bucket", "/api/v1/files/" + OTHER + "/par2"])
+        self.requests.clear()
+        poll()
+        self.assertFalse(any("par2" in path for path in self.requests))
+        self.assertIn("view-par2", self.page())
+
+    def test_par2_invalid_config(self):
+        for config in [dict(self.cfg, par2=1), dict(self.cfg, par2=True, libraries=[])]:
+            with self.assertRaises(ValueError):
+                sources(config, self.directory)
+        self.assertFalse(self.requests)
+
+    def test_optional_par2_retains_ownership_on_error(self):
+        self.with_par2(code=302)()
+        self.assertNotIn("/should-never-run", self.requests)
+        self.assertNotIn("view-par2", self.page())
+        self.assertIn("PAR2 metadata unavailable", self.page())
+        self.assertIn("1 target UUIDs confirmed", self.page())
+
+    def test_absent_endpoint_does_not_mean_no_coverage(self):
+        self.with_par2(code=404)()
+        self.assertIn("Status unavailable (HTTP 404)", self.page())
+        self.assertNotIn("No coverage reported", self.page())
+
+    def test_optional_rate_limit_blocks_further_network_reads(self):
+        poll = self.with_par2(code=429)
+        poll()
+        self.assertIn("PAR2 metadata unavailable", self.page())
+        self.assertIn("Library links <b>1", self.page())
+        self.assertEqual(self.requests[-1], "/api/v1/files/" + OTHER + "/par2")
+        self.requests.clear()
+        poll()
+        self.assertFalse(self.requests)
+        self.assertNotIn("view-linked", self.page())
+
+    def test_demo_filters_and_search(self):
+        demo.seed(self.directory)
+        page = self.page()
+        self.assertIn("Library links <b>3", page)
+        self.assertIn("No direct link <b>1", page)
+        self.assertIn("PAR2 checks <b>1", page)
+        self.assertIn("2 direct links", page)
+        self.assertIn("No coverage reported", self.page("Copper"))
+        self.assertNotIn("view-par2", self.page("Orchard"))
+        self.assertNotIn("view-unlinked", self.page("Copper"))
+
+    def test_mismatch_and_duplicate_hold(self):
+        self.with_par2(change=True)()
+        self.assertFalse(any("par2" in path for path in self.requests))
+        self.assertIn("1 target UUIDs confirmed", self.page())
+        self.assertNotIn("view-par2", self.page())
+
+    def test_ambiguous_link_not_queried(self):
+        (self.library/"extra.mkv").symlink_to(self.link.readlink())
+        self.with_par2()()
+        self.assertFalse(any("par2" in path for path in self.requests))
+        self.assertIn("2 direct links", self.page())
+        self.assertIn("Multiple direct links", self.page())
+
+    def test_stale_and_changed_targets_clear_badges(self):
+        self.with_par2()()
+        import time
+        with patch("guardian.dashboard.time.time_ns", return_value=time.time_ns() + 76*60*10**9):
+            self.assertNotIn("view-linked", self.page())
+            self.assertNotIn("view-par2", self.page())
+        from guardian.collector import DEGRADED
+        with state.reader(self.directory) as db:
+            scope = next(s for s in state.overview(db)["scopes"] if s["scope"] == DEGRADED)
+            data = state.get_run(db, scope["id"])["report"]
+        data["items"][0]["bytes"] += 1
+        state.save_run(state.state_path(self.directory), DEGRADED, time.time_ns(), "complete", data)
+        self.assertNotIn("view-linked", self.page())
+        self.assertNotIn("view-par2", self.page())
+        self.assertNotIn("Example film", self.page())
+
     def test_live_scan_and_rotation(self):
         self.cfg["sample"] = True
         poll, _ = sources(self.cfg, self.directory)

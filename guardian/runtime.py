@@ -38,7 +38,7 @@ def endpoint(client, settings):
 
 
 def sources(config, directory):
-    allowed = {"infinidysk", "libraries", "sample", "uu", "interval"}
+    allowed = {"infinidysk", "libraries", "sample", "uu", "interval", "par2"}
     if not isinstance(config, dict) or set(config) - allowed:
         raise ValueError("Unknown settings")
     interval = config.get("interval", 300)
@@ -61,10 +61,13 @@ def sources(config, directory):
                    host_root=str(root), mount=str(absolute(item["mount"])))
         client = endpoint(ArrClient, item)
         libraries.append((cfg, lambda client=client: client))
+    par2 = config.get("par2", False)
+    if type(par2) is not bool or (par2 and not libraries):
+        raise ValueError("PAR2 monitoring requires a boolean setting and a library")
     if sample and not libraries:
         raise ValueError("Sampling requires a library")
     uu = endpoint(UUClient, config["uu"]) if "uu" in config else None
-    return partial(poll, directory, api, libraries, sample, uu), interval
+    return partial(poll, directory, api, libraries, sample, uu, par2=par2), interval
 
 
 def serve(directory, password, port, settings=None):

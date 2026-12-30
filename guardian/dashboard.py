@@ -1,7 +1,7 @@
 """Unified, read-only dashboard over independently timestamped saved observations."""
 
 import time
-from . import state
+from . import state, protection, __version__
 from .preservation import plan, fresh, HEALTH_MAX_AGE_MS
 from .review_panel import identity, matches, owner_label, size_text, review_panel, sample_panel
 from .web import h, utc, page, run_link, table, state_text, verdict
@@ -66,13 +66,21 @@ def dashboard(db, query=""):
     if (not ocurrent or ocurrent["status"] != "complete" or
             not fresh(oreport.get("observed_at_ms"), now, 75 * 60 * 1000)):
         oreport = {}
+    if "link_snapshot" in oreport and not protection.matches(
+            oreport, hs and hs["report"], ds and ds["report"], now):
+        oreport = {}
     owner_map = {}
     for owner in oreport.get("owners", []):
         owner_map.setdefault(owner["virtual_id"], []).append(owner)
     def owners(row):
         return owner_map.get(row["virtual_id"], [])
     def coverage(row):
-        return owner_text(owners(row), row["virtual_id"] in oreport.get("targets", []),
+        uid = row["virtual_id"]
+        if uid in oreport.get("ambiguous", []):
+            return "Multiple direct links · check ownership"
+        if not owners(row) and uid in oreport.get("link_snapshot", {}) and any(oreport["link_snapshot"][uid]):
+            return "Direct link · ownership unconfirmed"
+        return owner_text(owners(row), uid in oreport.get("targets", []),
                           ocurrent is not None and ocurrent["status"] == "complete")
     ul, us = latest_scope(db, scopes, "uu-reputation", instance=instance)
     health = hs["report"] if hs else {}
@@ -80,7 +88,7 @@ def dashboard(db, query=""):
     counts = health.get("counts") or {}
     attention = health.get("attention")
     label = "Demo · fictional data" if demo else "Read-only metadata monitor"
-    sections = '<p class="eyebrow">' + h(label) + '</p><p>Saved observations cannot verify playback. Guardian leaves media and Arr settings unchanged.</p>'
+    sections = '<p class="eyebrow">' + h(label + " · v" + __version__) + '</p><p>Saved observations cannot verify playback. Guardian leaves media and Arr settings unchanged.</p>'
     sections += '<section class="panel"><div class="section-title"><h2>Library health</h2><span class="version">InfiniDysk ' + h(health.get("version") or "unknown") + '</span></div>'
     sections += provenance(hl, hs)
     metrics = [("Healthy", "healthy", "good"), ("Degraded", "degraded", "warn"), ("Needs action", "action_needed", "warn"), ("Ignored", "ignored", "neutral")]
@@ -112,7 +120,16 @@ def dashboard(db, query=""):
             and degraded.get("reconciliation") == "agrees"
             and counts.get("degraded") == len(degraded.get("items", []))):
         sections += '<p class="notice">Check the saved health and inventory reports. The queue may be incomplete or out of date.</p>'
-    sections += review_panel(queue, query, {}, {}, None)
+    links, par2 = protection.display(oreport, now)
+    notice = {
+        "limit": "More than three linked degraded files. PAR2 checks skipped for this scan.",
+        "version": "PAR2 checks unavailable for this InfiniDysk version.",
+        "incomplete": "PAR2 checks skipped because the needs-action list is incomplete.",
+        "unavailable": "PAR2 metadata unavailable or file identity changed. Check InfiniDysk.",
+    }.get(oreport.get("par2_note"))
+    if notice:
+        sections += '<p class="notice">' + h(notice) + '</p>'
+    sections += review_panel(queue, query, {}, {}, None, links=links, par2=par2)
     if any(s["scope"]["mode"] == "passive-cycle" for s in scopes):
         latest = {mode: latest_scope(db, scopes, mode, instance=instance)[0]
                   for mode in ("passive-cycle", "healthy-sample", "longitudinal-review")}

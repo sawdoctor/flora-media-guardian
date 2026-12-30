@@ -1,4 +1,4 @@
-# Flora Media Guardian · 0.1.0-beta.2
+# Flora Media Guardian · 0.1.0-beta.3
 
 Flora Media Guardian is a read-only dashboard for InfiniDysk. It brings degraded files, files needing attention and repeated health failures into one review queue. Optional Sonarr and Radarr lookups can help confirm which files are still in your library.
 
@@ -18,8 +18,10 @@ Open [the dashboard](http://127.0.0.1:8766/dashboard) on the same computer. Use 
 ## What to try
 
 1. Check that the demo lists four files. Select **Needs action** to narrow the list to two.
-2. Search for **Orchard**. Open the file details and check history for the single result.
-3. Clear the search and try the light and dark themes. On a phone-sized window, check that you can read the queue without scrolling sideways.
+2. Choose **Library links** for three results or **No direct link** for one. The file with two links needs manual confirmation.
+3. Choose **PAR2 checks** and expand the details for The Copper Comet. The fictional service reports no coverage and has optional S3 storage disabled.
+4. Search for **Orchard**. Open the file details and check history for the single result.
+5. Clear the search and try the light and dark themes. On a phone-sized window, check that you can read the queue without scrolling sideways.
 
 The demo shows fictional observations. A health status alone cannot confirm playback. An unknown alternative count does not mean a file is rare.
 
@@ -80,7 +82,8 @@ This enables health and degraded inventory only. To opt in to ownership checks, 
       "mount": "/media/source"
     }
   ],
-  "sample": false
+  "sample": false,
+  "par2": false
 }
 ```
 
@@ -100,7 +103,16 @@ services:
           create_host_path: false
 ```
 
-Configured operation saves local history under data/live. Use a separate fresh setup when changing the monitored installation or library mappings. Demo state stays under data/demo. No migration from another Guardian database is supported. Monitor disk use since this beta has no retention job.
+Configured operation saves local history under data/live. Use a separate fresh setup when changing the monitored installation or library mappings. Demo state stays under data/demo. When upgrading from public beta.2 with unchanged mappings, stop the old process and back up your data and settings first. The database format is unchanged. Link filters appear after the first complete ownership scan with the new version. Do not mix databases from different installations. Monitor disk use since this beta has no retention job.
+
+## Optional PAR2 status
+
+Set `"par2": true` alongside `libraries` to read PAR2 metadata during the hourly ownership scan. It defaults to off and works independently of sampling. Guardian uses up to eight additional GETs to the configured InfiniDysk service. It never contacts S3 or a Usenet provider, runs a write test or requests a repair.
+
+- Eligible files are degraded, have a known positive size and have exactly one direct library link. If more than three qualify, the scan skips PAR2 for the whole group. Files needing action are excluded.
+- The monitor expects stable InfiniDysk 2.x from 2.4.0 onward. It checks the version and each file identity again. Missing endpoints, an incomplete attention list or an unexpected response can leave the status unavailable.
+- **No coverage reported** means InfiniDysk supplied no coverage record. Repairability remains unknown. **Complete article mapping** describes the mapping only. A repair job can cover a whole NZB and does not prove that a particular file plays.
+- Link counts describe the configured libraries at the displayed time. A file without an observed link can still be in use. Stale or changed inventory can hide the filters until another scan.
 
 ## Reading the results
 

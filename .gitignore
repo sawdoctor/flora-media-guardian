@@ -7,3 +7,11 @@ __pycache__/
 *.sqlite*
 *.log
 *.zip
+*.db
+*.db-*
+*.sql
+*.pem
+*.key
+backups/
+compose.override.yml
+docker-compose.override.y*ml
