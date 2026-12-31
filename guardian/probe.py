@@ -35,7 +35,7 @@ class MetadataClient:
         self.api_key = api_key
         self.blocked_until = 0
 
-    def _get(self, path, expected_type=dict, *, max_body=MAX_BODY):
+    def _get(self, path, expected_type=dict, *, max_body=MAX_BODY, optional=False):
         if time.monotonic() < self.blocked_until:
             raise EvidenceError("Service cooling down")
         # http.client neither follows redirects nor consults environment proxy settings.
@@ -48,6 +48,8 @@ class MetadataClient:
                 delay = response.getheader("Retry-After", "")
                 seconds = int(delay) if re.fullmatch(r"[0-9]{1,9}", delay) else 3600
                 self.blocked_until = time.monotonic() + max(seconds, 3600)
+            if optional and response.status == 404:
+                return None
             if response.status != 200:
                 raise EvidenceError(f"Metadata endpoint returned HTTP {response.status}")
             if response.length is not None and response.length > max_body:
@@ -70,6 +72,12 @@ class MetadataClient:
 
     def virtual_file(self, item_id):
         return self._get(f"/api/v1/files/{UUID(item_id)}")
+
+    def par2_bucket(self):
+        return self._get("/api/v1/health/par2/bucket", optional=True)
+
+    def par2_file(self, item_id):
+        return self._get(f"/api/v1/files/{UUID(item_id)}/par2", optional=True)
 
     def server_version(self):
         value = self._get("/api/v1/status").get("version")

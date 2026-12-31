@@ -2,7 +2,7 @@
 import json
 import time
 from pathlib import Path
-from . import state
+from . import state, protection
 from .evidence import EvidenceError
 from .health import collect_health, read_attention_page
 from .healthy_sample import collect
@@ -44,7 +44,7 @@ def link_map(libraries, targets):
     return found
 
 
-def ownership(libraries, health, inventory):
+def ownership(libraries, health, inventory, *, par2_api=None):
     """Match exact direct links only. Exclude ambiguous IDs before any Arr read."""
     action = health.get("attention") or {}
     if (inventory["reconciliation"] != "agrees"
@@ -61,6 +61,8 @@ def ownership(libraries, health, inventory):
     if len(unique) > 30:
         raise EvidenceError("Ownership budget exceeded")
     report, status, note = collect_ownership(libraries, unique)
+    if status == "complete":
+        protection.attach(report, health, inventory, before, par2_api)
     if before != link_map(libraries, targets):
         raise EvidenceError("Library changed during observation")
     report["targets"] = sorted(targets)
@@ -80,7 +82,7 @@ def attempt(path, scope, operation):
     return report if status == "complete" else None
 
 
-def poll(directory, api, libraries=(), sample=False, uu=None):
+def poll(directory, api, libraries=(), sample=False, uu=None, *, par2=False):
     path = state.state_path(directory)
     health = attempt(path, HEALTH, lambda: read_health(api))
     inventory = attempt(path, DEGRADED, lambda: collect_virtual(api, "degraded", 2))
@@ -90,7 +92,8 @@ def poll(directory, api, libraries=(), sample=False, uu=None):
             factory().begin_window(budget)
         if due(directory, OWNERS, HOUR):
             state.save_run(path, OWNERS, time.time_ns(), "started", None)
-            attempt(path, OWNERS, lambda: ownership(libraries, health, inventory))
+            attempt(path, OWNERS, lambda: ownership(
+                libraries, health, inventory, par2_api=api if par2 else None))
         if sample:
             run_cycle(directory, lambda offset: collect(api, libraries, offset), quiet_skip=True)
     if uu and due(directory, UU_SCOPE, 6 * HOUR):

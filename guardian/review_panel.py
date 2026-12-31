@@ -31,7 +31,8 @@ def size_text(n):
 
 LEVELS = {"urgent": "Urgent review", "high": "High review",
           "review": "Review", "hold": "Evidence needed"}
-FILTERS = (("all", "All files"), ("action", "Needs action"), ("repeated", "Repeat failures"),
+FILTERS = (("all", "All files"), ("par2", "PAR2 checks"), ("linked", "Library links"), ("unlinked", "No direct link"),
+           ("action", "Needs action"), ("repeated", "Repeat failures"),
            ("first", "Urgent or high"), ("few", "0–2 alternatives"),
            ("unknown", "Alternatives unknown"), ("held", "Evidence needed"))
 
@@ -86,7 +87,20 @@ def next_step(row, tags):
     return "Check whether the saved alternatives are still usable."
 
 
-def review_card(row, tags, availability, record):
+def par2_card(info):
+    if not info:
+        return ""
+    details = "".join("<li>" + h(line) + "</li>" for line in info["details"])
+    return ('<div class="par2-status"><span>PAR2</span><strong>' + h(info["status"]) + '</strong>'
+            '<small>NZB repair · ' + h(info["repair"]) + '</small>'
+            '<details><summary>PAR2 details</summary>'
+            '<small>Repair enabled · ' + h(info["enabled"]) + '</small>'
+            '<small>File verification · ' + h(info["verification"]) + '</small>'
+            + ("<ul>" + details + "</ul>" if details else "")
+            + '<small>Job history cannot confirm current playback or recovery.</small></details></div>')
+
+
+def review_card(row, tags, availability, record, counts=None, info=None):
     level = row["priority"]
     state = " / ".join(s.replace("_", " ") for s in row["states"])
     libraries = list(dict.fromkeys(o["instance"] for o in row["owners"]))
@@ -102,6 +116,22 @@ def review_card(row, tags, availability, record):
         detail = "Review incomplete, expired or for a different file"
     copy, note = copy_status(row, record)
     step = next_step(row, tags)
+    badge = ""
+    if counts is not None:
+        roots = [label for label, count in zip(("Radarr HD", "Radarr 4K", "Sonarr"), counts) if count]
+        total = sum(counts)
+        if total:
+            label = ("Direct link" if total == 1 else f"{total} direct links") + " · " + ", ".join(roots)
+            badge = '<small class="library-yes">' + h(label) + '</small>'
+        else:
+            badge = '<small class="library-none">No direct link observed</small>'
+        if "held" in tags and not row["owners"] and len(row["states"]) == 1:
+            if total == 0:
+                step = "Check import history and other library paths. Keep this file under review."
+            elif total == 1:
+                step = "Confirm which file Sonarr or Radarr currently lists before prioritising this link."
+            else:
+                step = "Check each library link and confirm which Arr records use this file."
     if copy == "Checksum mismatch":
         step = "Set the mismatched copy aside for investigation. " + step
     checks = row["observed_bad_checks"]
@@ -111,21 +141,43 @@ def review_card(row, tags, availability, record):
     return (
         f'<article class="candidate {level} {" ".join(sorted(tags))}">'
         f'<div><span class="rank">{LEVELS[level]}</span>{identity(row, row["owners"])}'
-        f'<small>{h(source)}</small></div>'
+        f'<small>{h(source)}</small>{badge}</div>'
         f'<div><span>Alternatives</span><strong>{h(alternatives)}</strong><small>{h(detail)}</small></div>'
-        f'<div><span>Local protection</span><strong>{h(copy)}</strong><small>{h(note)}</small></div>'
+        f'<div><span>Local protection</span><strong>{h(copy)}</strong><small>{h(note)}</small>{par2_card(info)}</div>'
         f'<div><span>Next step</span>{h(step)}'
         f'<details><summary>Evidence · {checks} adverse checks in 14 days</summary>'
         f'<ul>{why}</ul></details></div></article>')
 
 
-def review_panel(queue, query, availability, copies, prun):
+def review_panel(queue, query, availability, copies, prun, *, links=None, par2=None):
     found = [(r, groups(r)) for r in queue if matches(r, query, r["owners"])]
     panel = ('<section class="panel review-panel" id="review-queue">'
              '<div class="section-title"><h2>Preservation review queue</h2>'
              '<span class="eyebrow">Read only</span></div>'
              '<p>Check these files first. Guardian does not search for replacements. '
              'An unknown alternative count says nothing about rarity.</p>')
+    observations = links[1] if links else {}
+    checks = {}
+    if par2 and links:
+        for row, tags in found:
+            uid = row["virtual_id"]
+            if (uid in par2["files"] and sum(observations.get(uid, ())) == 1
+                    and set(row["states"]) == {"degraded"}):
+                checks[uid] = par2["files"][uid]
+                tags.add("par2")
+        if checks:
+            panel += ('<div class="par2-note"><strong>PAR2 status · ' + utc(par2["observed_at_ms"]) + '</strong>'
+                      '<small>' + h(par2["bucket"]) + '</small>'
+                      '<small>An NZB repair can cover several files. Missing coverage leaves repairability unknown. '
+                      'PAR2 records do not confirm a playable backup.</small></div>')
+    if links and found:
+        for row, tags in found:
+            counts = observations.get(row["virtual_id"])
+            if counts is not None:
+                tags.add("linked" if sum(counts) else "unlinked")
+        panel += ('<p class="link-note">Direct library links checked ' + utc(links[0])
+                  + ' in the configured libraries. A link does not confirm Arr ownership. '
+                  'Files without a direct link may still be in use.</p>')
     if found:
         panel += '<fieldset class="choices"><legend>Filter the review queue</legend>'
         for key, label in FILTERS:
@@ -137,7 +189,7 @@ def review_panel(queue, query, availability, copies, prun):
                       f'<label for="view-{key}">{label} <b>{n}</b></label>')
         for row, tags in found:
             uid = row["virtual_id"]
-            panel += review_card(row, tags, availability.get(uid), copies.get(uid))
+            panel += review_card(row, tags, availability.get(uid), copies.get(uid), observations.get(uid), checks.get(uid))
         panel += "</fieldset>"
     else:
         panel += '<p>No matching observed preservation candidates. This is not a full-library backup audit.</p>'
@@ -150,7 +202,8 @@ def review_panel(queue, query, availability, copies, prun):
     if prun:
         observed = utc((prun["report"] or {}).get("observed_at_ms"))
         panel += '<p class="source">Per-file evidence · ' + observed + ' · ' + run_link(prun["id"], prun["status"]) + '</p>'
-    return panel + ('<p class="source">PAR2 coverage unknown · Postie is not connected to this monitor. '
+    qualifier = '' if checks else 'PAR2 coverage unknown · '
+    return panel + ('<p class="source">' + qualifier + 'Postie is not connected to this monitor. '
                     'No searches, copies, posting or repairs run from this page.</p></section>')
 
 

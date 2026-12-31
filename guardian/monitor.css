@@ -148,6 +148,10 @@ summary { cursor:pointer; font-weight:650 }
 .candidate strong,.candidate small { display:block }
 .candidate summary { color:var(--link); font-size:.84rem; margin-top:.4rem }
 .candidate ul { font-size:.87rem; padding-left:1rem }
+.candidate .library-yes { color:var(--good); font-weight:650 }
+.candidate .library-none { color:var(--muted); font-weight:650 }
+.link-note { padding:.65rem .85rem; border-left:3px solid var(--link); background:var(--canvas); font-size:.9rem }
+#view-linked:checked ~ article:not(.linked), #view-unlinked:checked ~ article:not(.unlinked),
 #view-action:checked ~ article:not(.action), #view-repeated:checked ~ article:not(.repeated),
 #view-first:checked ~ article:not(.first), #view-few:checked ~ article:not(.few),
 #view-unknown:checked ~ article:not(.unknown), #view-held:checked ~ article:not(.held) { display:none }
@@ -155,3 +159,10 @@ summary { cursor:pointer; font-weight:650 }
   .candidate { grid-template-columns:1fr 1fr; gap:.9rem }
   .candidate > div:first-child,.candidate > div:last-child { grid-column:1/-1 }
 }
+
+#view-par2:checked ~ article:not(.par2) { display:none }
+.par2-status { border-top:1px solid var(--line); margin-top:.8rem; padding-top:.6rem; font-size:.9rem }
+.par2-status span { font-size:.78rem; font-weight:700; color:var(--muted) }
+.par2-status strong { color:var(--warn) }
+.par2-note { border:1px solid var(--line); padding:.75rem 1rem; border-radius:.6rem }
+.par2-note small { display:block; margin-top:.2rem }
