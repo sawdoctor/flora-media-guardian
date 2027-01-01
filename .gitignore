@@ -17,3 +17,6 @@ compose.override.yml
 docker-compose.override.y*ml
 *.crt
 *.p12
+copy-history.json
+Guardian-History-*/
+review-rules.json

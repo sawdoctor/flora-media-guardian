@@ -31,8 +31,14 @@ def main():
         if os.path.lexists(base/"private"/"lan.json"):
             from guardian.lan import listener
             access = listener(json.loads(private_file(base/"private"/"lan.json")), base/"private")
+        records = base/"private"
+        if settings is not None and "GUARDIAN_RECORDS" in os.environ:
+            from guardian.runtime import absolute
+            records = absolute(os.environ["GUARDIAN_RECORDS"])
+            if records.resolve(strict=True) != records or not records.is_dir():
+                raise ValueError("Check records directory")
         serve(base/"data"/("demo" if settings is None else "live"),
-              private_file(base/"private"/"password"), port, settings, access=access)
+              private_file(base/"private"/"password"), port, settings, access=access, records=records)
     else:
         sys.exit("Use no arguments for the demo or --configured after setup.")
 

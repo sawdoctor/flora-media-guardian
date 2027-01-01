@@ -70,7 +70,7 @@ def sources(config, directory):
     return partial(poll, directory, api, libraries, sample, uu, par2=par2), interval
 
 
-def serve(directory, password, port, settings=None, *, access=None):
+def serve(directory, password, port, settings=None, *, access=None, copies=(), records=None):
     if os.getuid() == 0:
         raise ValueError("Use an unprivileged user")
     directory = absolute(str(directory))
@@ -80,7 +80,7 @@ def serve(directory, password, port, settings=None, *, access=None):
     if info.st_uid != os.getuid() or info.st_mode & 0o077:
         raise ValueError("Use a private state directory")
     state.check_files(state.state_path(directory))
-    with web.server(directory, port, password, access=access) as http:
+    with web.server(directory, port, password, access=access, copies=copies, records=records if settings is not None else None) as http:
         # The application's private parent directory excludes duplicate collectors.
         fd = os.open(directory.parent if settings is not None else directory, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         stop = threading.Event()

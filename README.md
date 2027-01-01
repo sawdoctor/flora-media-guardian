@@ -1,13 +1,13 @@
-# Flora Media Guardian · 0.1.0-beta.3
+# Flora Media Guardian · 0.1.0-beta.4.dev2
 
 Flora Media Guardian is a read-only dashboard for InfiniDysk. It brings degraded files, files needing attention and repeated health failures into one review queue. Optional Sonarr and Radarr lookups can help confirm which files are still in your library.
 
-**Public testing beta · Linux · Python 3.11 or newer**
+**Development preview · Linux · Python 3.11 or newer**
 Start with the offline demo. It needs no API keys, media mounts, Docker or additional Python packages. Live monitoring is optional. Guardian stores its own observations locally and makes no changes to media or upstream services.
 
 ## Try it locally
 
-Choose **Code → Download ZIP** on GitHub, extract it and open a terminal in the folder containing `run.py`. Run as your normal user.
+Extract the development ZIP and open a terminal in the folder containing `run.py`. Run as your normal user.
 
 ```sh
 python3 -I -B run.py
@@ -17,13 +17,57 @@ Open [the dashboard](http://127.0.0.1:8766/dashboard) on the same computer. Use 
 
 ## What to try
 
-1. Check that the demo lists four files. Select **Needs action** to narrow the list to two.
+1. Choose **All files** to see the four demo files. Select **Needs action** to narrow the list to two.
 2. Choose **Library links** for three results or **No direct link** for one. The file with two links needs manual confirmation.
 3. Choose **PAR2 checks** and expand the details for The Copper Comet. The fictional service reports no coverage and has optional S3 storage disabled.
 4. Search for **Orchard**. Open the file details and check history for the single result.
 5. Clear the search and try the light and dark themes. On a phone-sized window, check that you can read the queue without scrolling sideways.
 
 The demo shows fictional observations. A health status alone cannot confirm playback. An unknown alternative count does not mean a file is rare.
+
+## Preserved copies
+
+Search for **Moon Harbour** in the demo. The fictional preserved episode appears separately from the four files in the review queue. No current library problem is required for a copy to appear here.
+
+The configured live monitor optionally loads a single local snapshot from `private/copy-history.json` on authenticated dashboard requests. Keep it private and owned by the monitor user with mode 0600. No extra mounts or access to stored media are required when the existing private directory is available. Missing files leave the panel hidden. Invalid snapshots show a warning and do not interrupt monitoring. The demo ignores private records.
+
+The format is illustrated by `example()` in `guardian/copy_history.py`. Supply up to 32 unique virtual IDs in at most 64 KiB of UTF-8 JSON. The label is a display name. The decode and storage records must agree on the UUID, positive byte count and lowercase SHA-256 digest. Use Unix milliseconds for the original decode, subsequent storage check and optional later report. Use JSON null for playback unless an operator explicitly reported Plex playback for that copy.
+
+The dashboard checks consistency only. A person with file access can edit these records. The monitor neither authenticates the claims nor reads the media. Copy history never changes priorities, authorises a switch, establishes current parity or proves a current library match. It is visible to dashboard users and stays out of the runs API. Never share a real snapshot or put it in source control.
+
+## Personal review groups
+
+The demo pins a film and groups a series for testing. **My review** omits test and naming entries from the initial view when there are other matches. **All files** and searches include them. Every upstream health count stays unchanged. A pin moves the item up without clearing a hold or changing its risk rating.
+
+Live mode reads optional `private/review-rules.json` on each dashboard request. Keep it private, mode 0600. A minimal example follows.
+
+```json
+[
+  {"group":"pin","instance":"Sonarr","owner_id":71},
+  {"group":"test","filename_prefix":"Sample.Show."},
+  {"group":"naming","virtual_id":"00000000-0000-0000-0000-000000000009"}
+]
+```
+
+Use exact virtual IDs or a library name and the numeric Arr series or movie ID. An exact file rule takes precedence over a library rule. Library rules require a single matched owner. An optional case-insensitive filename prefix of at least six characters can mark a test or naming clue where no matched owner is available. Conflicting clues leave the entry in the main list. Duplicate selectors or invalid rules disable grouping with a warning. Use up to 128 rules. Never share real rules.
+
+The optional `GUARDIAN_RECORDS` environment variable selects a separate absolute directory for both JSON files. Mount it read-only for the monitor and make the files readable by the monitor's user. Refresh the dashboard after a change. The dashboard never writes to this folder. Keep both files outside the database directory.
+
+## Local administration
+
+The web service stays read-only. Standard installations can change the dashboard password by running `python3 -I -B manage.py password` in the project folder on the host as the configuration owner. Enter the current password, then the new one twice. Use 24–100 ASCII letters, digits, underscores or hyphens. Restart the configured service to activate the change. Update saved browser credentials. A managed deployment that generates its own password file must use its own password tool.
+
+### Optional supervised Plex observation on Linux
+
+An operator with normal read access to a stored local file, its private history and the Plex process can record one access event. Only use this with a physical file that already has a matching receipt. The helper reads the whole specified file once for SHA-256. Choosing a virtual file could initiate a download. It never switches a library path or starts playback.
+
+```sh
+python3 -I -B manage.py observe-plex UUID /absolute/path/to/stored-file PID
+```
+
+Use the virtual UUID from the saved record and a local Plex Media Server or Plex Transcoder PID. Run from the project folder. The private records directory must be owned by the user with mode 0700. Keep the process in the foreground. After READY, start the supervised session within five minutes. The command records the first positive file position on the matching device and inode in an optional `plex_access` field. It preserves earlier operator reports. Older readers reject this extended record, so retain your original before trying it. No existing access entry is overwritten.
+
+File access can result from scanning, buffering or seeking. It cannot confirm picture, sound or a complete viewing. A busy file at startup, changed file, missing permissions or a timeout prevents a new observation. Do not broaden service permissions or run this tool as root. The monitor itself needs no process visibility or media mounts.
 
 ## Run tests
 

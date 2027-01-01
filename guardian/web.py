@@ -193,7 +193,9 @@ def home(db):
 
 
 class MonitorHandler(BaseHTTPRequestHandler):
-    def __init__(self, *args, directory, credentials, **kwargs):
+    def __init__(self, *args, directory, credentials, copies=(), records=None, **kwargs):
+        self.records = records
+        self.copies = copies
         self.credentials = credentials
         args[0].settimeout(10)
         self.directory = directory
@@ -210,7 +212,7 @@ class MonitorHandler(BaseHTTPRequestHandler):
 
     def respond(self, send_body):
         supplied = self.headers.get("Authorization", "").encode("latin-1")
-        if not hmac.compare_digest(supplied, self.credentials):
+        if len(self.headers.get_all("Authorization", [])) != 1 or not hmac.compare_digest(supplied, self.credentials):
             self.send_response(401)
             self.send_header("WWW-Authenticate", 'Basic realm="Guardian"')
             self.send_header("Cache-Control", "no-store")
@@ -240,7 +242,13 @@ class MonitorHandler(BaseHTTPRequestHandler):
             if target.path == "/dashboard":
                 from .dashboard import dashboard
                 query = parse_qs(target.query, max_num_fields=8) if target.query else {}
-                return 200, "text/html", dashboard(db, query.get("q", [""])[0][:200])
+                copies, rules = self.copies, ()
+                if self.records is not None:
+                    from . import copy_history
+                    copies = copy_history.load(self.records/"copy-history.json")
+                    rules = copy_history.preferences(self.records/"review-rules.json")
+                return 200, "text/html", dashboard(db, query.get("q", [""])[0][:200],
+                                                   copies=copies, preferences=rules)
             if self.path == "/":
                 return 200, "text/html", home(db)
             if self.path == "/api/runs":
@@ -267,11 +275,11 @@ class MonitorHandler(BaseHTTPRequestHandler):
 
 
 
-def server(directory, port, password, *, access=None):
+def server(directory, port, password, *, access=None, copies=(), records=None):
     if not re.fullmatch(r"[A-Za-z0-9_-]{24,100}", password):
         raise ValueError("Invalid dashboard password file")
     credentials = b"Basic " + base64.b64encode(b"guardian:" + password.encode("ascii"))
-    handler = partial(MonitorHandler, directory=directory, credentials=credentials)
+    handler = partial(MonitorHandler, directory=directory, credentials=credentials, copies=copies, records=records)
     if access is not None:
         from .lan import LocalHTTPS
         return LocalHTTPS(access, port, handler)
