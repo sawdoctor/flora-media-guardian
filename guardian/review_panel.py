@@ -1,4 +1,5 @@
 """Present saved review evidence without granting permission for any operation."""
+from .preferences import classify, LABELS as PERSONAL
 from .availability import single_owner
 from .nas_passive_cycle import attempted_next_offset
 from .preservation import fresh, HEALTH_MAX_AGE_MS
@@ -31,7 +32,7 @@ def size_text(n):
 
 LEVELS = {"urgent": "Urgent review", "high": "High review",
           "review": "Review", "hold": "Evidence needed"}
-FILTERS = (("all", "All files"), ("par2", "PAR2 checks"), ("linked", "Library links"), ("unlinked", "No direct link"),
+FILTERS = (("focus", "My review"), ("all", "All files"), *PERSONAL.items(), ("par2", "PAR2 checks"), ("linked", "Library links"), ("unlinked", "No direct link"),
            ("action", "Needs action"), ("repeated", "Repeat failures"),
            ("first", "Urgent or high"), ("few", "0–2 alternatives"),
            ("unknown", "Alternatives unknown"), ("held", "Evidence needed"))
@@ -57,7 +58,7 @@ def groups(row):
 
 def copy_status(row, record):
     if not record:
-        return "No copy evidence", "Playable backup unverified"
+        return "No current copy check", "Verify the file before use"
     report = record["report"]
     owner = single_owner(row["owners"])
     if owner is None or report.get("owner") != owner:
@@ -134,6 +135,9 @@ def review_card(row, tags, availability, record, counts=None, info=None):
                 step = "Check each library link and confirm which Arr records use this file."
     if copy == "Checksum mismatch":
         step = "Set the mismatched copy aside for investigation. " + step
+    for key, label in PERSONAL.items():
+        if key in tags:
+            badge += '<small>' + label + (' · filename clue' if "clue" in tags else ' · personal rule') + '</small>'
     checks = row["observed_bad_checks"]
     why = "".join("<li>" + h(reason) + "</li>" for reason in row["reasons"])
     if record:
@@ -149,13 +153,30 @@ def review_card(row, tags, availability, record, counts=None, info=None):
         f'<ul>{why}</ul></details></div></article>')
 
 
-def review_panel(queue, query, availability, copies, prun, *, links=None, par2=None):
+def review_panel(queue, query, availability, copies, prun, *, links=None, par2=None, preferences=()):
     found = [(r, groups(r)) for r in queue if matches(r, query, r["owners"])]
     panel = ('<section class="panel review-panel" id="review-queue">'
              '<div class="section-title"><h2>Preservation review queue</h2>'
              '<span class="eyebrow">Read only</span></div>'
              '<p>Check these files first. Guardian does not search for replacements. '
              'An unknown alternative count says nothing about rarity.</p>')
+    if preferences is None:
+        panel += '<p class="notice">Review preferences unavailable. Showing all matching files.</p>'
+    focused = False
+    if preferences:
+        for row, tags in found:
+            label = classify(row, preferences)
+            if label:
+                tags.add(label.split("-")[0])
+                if label.endswith("-clue"):
+                    tags.add("clue")
+            if not tags.intersection({"test", "naming"}):
+                tags.add("focus")
+        found.sort(key=lambda pair: "pin" not in pair[1])
+        focused = any("focus" not in tags for _, tags in found)
+        if focused:
+            panel += ('<p class="source">My review leaves out test and naming entries. '
+                      'All files includes every match. Personal rules leave health and holds unchanged.</p>')
     observations = links[1] if links else {}
     checks = {}
     if par2 and links:
@@ -181,10 +202,13 @@ def review_panel(queue, query, availability, copies, prun, *, links=None, par2=N
     if found:
         panel += '<fieldset class="choices"><legend>Filter the review queue</legend>'
         for key, label in FILTERS:
-            n = sum(key == "all" or key in tags for _, tags in found)
-            if not n:
+            if key == "focus" and not focused:
                 continue
-            checked = ' checked' if key == "all" else ''
+            n = sum(key == "all" or key in tags for _, tags in found)
+            if not n and key != "focus":
+                continue
+            default = "focus" if focused and not query and any("focus" in t for _, t in found) else "all"
+            checked = ' checked' if key == default else ''
             panel += (f'<input type="radio" name="view" id="view-{key}"{checked}>'
                       f'<label for="view-{key}">{label} <b>{n}</b></label>')
         for row, tags in found:
@@ -193,11 +217,11 @@ def review_panel(queue, query, availability, copies, prun, *, links=None, par2=N
         panel += "</fieldset>"
     else:
         panel += '<p>No matching observed preservation candidates. This is not a full-library backup audit.</p>'
-    eligible = [r for r, tags in found if "held" not in tags]
+    eligible = [r for r, tags in found if not tags.intersection({"held", "test", "naming"})]
     if eligible:
         known = sum(r["bytes"] for r in eligible if r["bytes"] is not None)
         unknown = sum(r["bytes"] is None for r in eligible)
-        panel += (f'<p class="source">All search matches outside holds · {size_text(known)} known source size'
+        panel += (f'<p class="source">Review matches outside holds, test and naming groups · {size_text(known)} known source size'
                   f' · {unknown} unknown sizes. Not a physical storage estimate.</p>')
     if prun:
         observed = utc((prun["report"] or {}).get("observed_at_ms"))

@@ -166,3 +166,12 @@ summary { cursor:pointer; font-weight:650 }
 .par2-status strong { color:var(--warn) }
 .par2-note { border:1px solid var(--line); padding:.75rem 1rem; border-radius:.6rem }
 .par2-note small { display:block; margin-top:.2rem }
+
+.copy-entry { border-top:1px solid var(--separator); padding:.85rem 0; overflow-wrap:anywhere }
+.copy-facts { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(16rem,100%),1fr)); gap:.8rem; margin-top:.65rem }
+.copy-facts small { display:block; color:var(--muted); margin-top:.15rem }
+#view-focus:checked ~ article:not(.focus), #view-pin:checked ~ article:not(.pin),
+#view-test:checked ~ article:not(.test), #view-naming:checked ~ article:not(.naming) { display:none }
+
+.local-help { color:var(--muted); font-size:.9rem; overflow-wrap:anywhere }
+.local-help summary { color:var(--link); cursor:pointer }

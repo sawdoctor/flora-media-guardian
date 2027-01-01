@@ -48,7 +48,7 @@ def triage(rows):
     return "Verify ownership first"
 
 
-def dashboard(db, query=""):
+def dashboard(db, query="", *, copies=(), preferences=()):
     overview = state.overview(db)
     scopes = overview["scopes"]
     demo = overview["dataset"] == "demo"
@@ -89,6 +89,13 @@ def dashboard(db, query=""):
     attention = health.get("attention")
     label = "Demo · fictional data" if demo else "Read-only metadata monitor"
     sections = '<p class="eyebrow">' + h(label + " · v" + __version__) + '</p><p>Saved observations cannot verify playback. Guardian leaves media and Arr settings unchanged.</p>'
+    sections += ('<details class="local-help"><summary>Login and review preferences</summary>'
+                 '<p>For a standard configured installation, open a private terminal in the project folder. '
+                 'Run <code>python3 -I -B manage.py password</code> on the host and restart Guardian. '
+                 'Managed installations use their own password tool. Temporary demo passwords expire on exit.</p>'
+                 '<p>Set personal rules in <code>review-rules.json</code> in the private records folder. '
+                 'Pin a file or series, or group test and naming entries for separate review. '
+                 'Search and All files still include them. The demo uses fictional rules.</p></details>')
     sections += '<section class="panel"><div class="section-title"><h2>Library health</h2><span class="version">InfiniDysk ' + h(health.get("version") or "unknown") + '</span></div>'
     sections += provenance(hl, hs)
     metrics = [("Healthy", "healthy", "good"), ("Degraded", "degraded", "warn"), ("Needs action", "action_needed", "warn"), ("Ignored", "ignored", "neutral")]
@@ -101,6 +108,12 @@ def dashboard(db, query=""):
     sections += '<p><a href="/dashboard">Refresh saved view</a> · <a href="#preservation">Preservation</a> · <a href="#degraded">Degraded</a> · <a href="#attention">Needs action</a></p>'
     sections += '<form id="preservation" class="search" method="get" action="/dashboard#preservation"><label for="q">Find a title or file</label><div><input id="q" name="q" maxlength="200" value="' + h(query) + '" placeholder="Title, filename or UUID"><button type="submit">Search</button><a href="/dashboard">Clear</a></div></form>'
     now = time.time_ns() // 1000000
+    from . import copy_history
+    if demo:
+        preferences = [{"group":"pin", "instance":"Radarr HD", "owner_id":1},
+                       {"group":"test", "filename_prefix":"Tidewatch"}]
+        copies = copy_history.example(health.get("observed_at_ms") or now)["copies"]
+    sections += copy_history.panel(copies, query)
     queue = plan(health, degraded, oreport, lambda uid: state.get_checks(db, uid),
                  now_ms=now,
                  current_health=bool(hl and hs and hl["id"] == hs["id"]),
@@ -129,7 +142,7 @@ def dashboard(db, query=""):
     }.get(oreport.get("par2_note"))
     if notice:
         sections += '<p class="notice">' + h(notice) + '</p>'
-    sections += review_panel(queue, query, {}, {}, None, links=links, par2=par2)
+    sections += review_panel(queue, query, {}, {}, None, links=links, par2=par2, preferences=preferences)
     if any(s["scope"]["mode"] == "passive-cycle" for s in scopes):
         latest = {mode: latest_scope(db, scopes, mode, instance=instance)[0]
                   for mode in ("passive-cycle", "healthy-sample", "longitudinal-review")}
